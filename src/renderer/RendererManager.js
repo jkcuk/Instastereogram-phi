@@ -4,15 +4,19 @@ import { RDASRenderer } from "./RDASRenderer.js";
 import { Screen } from "../screen/Screen.js";
 
 export class RendererManager {
+    activePhiAnimator = null;
 
     render({
         camera,
         controls,
-        // canvas,
+        canvasGL,
+        ctxGL,
         ctx,
         scenes,
         getSelectedStereo
     }) {
+        this.activePhiAnimator?.stopAnimation();
+        this.activePhiAnimator = null;
 
         const hw =
             0.5 * camera.width;
@@ -157,11 +161,42 @@ export class RendererManager {
                         minBrightness: controls.rdasMinBrightness,
                         dotSuppressionThreshold: controls.rdasDotSuppressionThreshold,
                         debug: controls.debug,
-                        phiAnimation: controls.phiAnimation
+                        phiAnimation: controls.phiAnimation,
+                        phiDebugView: controls.phiDebugView ?? "animation",
+                        canvasGL,
+                        ctxGL
                     }
                 );
 
-            renderer.render( scenes );
+            if (controls.phiAnimation) {
+                const viewLayers = {
+                    animation: 0,
+                    canvas1: 1,
+                    canvas2: 2,
+                    canvas3: 3
+                };
+                const debugLayer = viewLayers[controls.phiDebugView ?? "animation"];
+                if (debugLayer === undefined) {
+                    throw new Error(`Unknown phi animation view: ${controls.phiDebugView}`);
+                }
+
+                const animator = renderer.phiAnimator;
+                animator.setDebugLayer(debugLayer);
+                animator.clearCanvases();
+
+                if (debugLayer === 0) {
+                    for (const canvasIndex of [1, 2, 3]) {
+                        renderer.render(scenes, canvasIndex);
+                    }
+                } else {
+                    renderer.render(scenes, debugLayer);
+                    animator.render(0);
+                }
+
+                this.activePhiAnimator = animator;
+            } else {
+                renderer.render(scenes);
+            }
 
             return;
         }

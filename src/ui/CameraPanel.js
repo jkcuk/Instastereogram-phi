@@ -494,6 +494,25 @@ export function createCameraPanel({
             rebuildGui
         );
 
+        if (controls.phiAnimation) {
+            createSelect(
+                stereoGroup,
+                "Phi animation view (debug)",
+                [
+                    { label: "Animation", value: "animation" },
+                    { label: "Canvas 1", value: "canvas1" },
+                    { label: "Canvas 2", value: "canvas2" },
+                    { label: "Canvas 3", value: "canvas3" }
+                ],
+                controls.phiDebugView,
+                value => {
+                    controls.phiDebugView = value;
+                },
+                renderScene,
+                rebuildGui
+            );
+        }
+
         // createSwitch(
         //     stereoGroup,
         //     "Debug",

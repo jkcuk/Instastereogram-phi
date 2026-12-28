@@ -22,8 +22,14 @@ export class RDASRenderer {
     minBrightness = 0.2;
     dotSuppressionThreshold = 1; // threshold for determining if a dot is already there (in the range [0, 1])
     debug = false;
+
     phiAnimation = false;
+    phiDebugView = "animation";
     phiAnimator;
+    canvasGL;
+    ctxGL;
+    dotOccupancyScreens;
+    dt = 0.1
 
     n = 0;
     m = 0;
@@ -37,49 +43,41 @@ export class RDASRenderer {
         this.cameraPosition = cameraPosition;
         this.screen = screen;
         Object.assign(this, options);
+        this.dotOccupancyScreens = this.phiAnimation
+            ? [1, 2, 3].map(() => new Screen(
+                screen.center,
+                screen.hHalfAxis,
+                screen.vHalfAxis,
+                screen.hPixels,
+                screen.vPixels,
+                screen.ctx
+            ))
+            : [screen];
         this.screenRectangle = new Rectangle(screen.center, screen.hHalfAxis, screen.vHalfAxis, screen.hHalfAxis.length() * 2, screen.vHalfAxis.length() * 2, new Colour([1, 0, 0]) // material is not needed for the screen rectangle
         );
 
         if (this.phiAnimation) {
-            // initiate phi animation by creating a new canvas and WebGL context for rendering the three layers of dots
-            const outputCanvas = screen.ctx.canvas;
-            const bounds = outputCanvas.getBoundingClientRect();
-            const canvas = document.createElement("canvas");
-            canvas.width = outputCanvas.width;
-            canvas.height = outputCanvas.height;
-            canvas.id = "phi-animation-canvas";
-            Object.assign(canvas.style, {
-                position: "fixed",
-                left: `${bounds.left}px`,
-                top: `${bounds.top}px`,
-                width: `${bounds.width}px`,
-                height: `${bounds.height}px`,
-                pointerEvents: "none",
-                zIndex: "1"
-            });
-            outputCanvas.insertAdjacentElement("afterend", canvas);
-
-            const gl = canvas.getContext("webgl2");
-            if (!gl) {
-                canvas.remove();
+            if (!this.canvasGL || !this.ctxGL) {
                 throw new Error("WebGL2 is required for phi animation.");
             }
 
             this.phiAnimator = new PhiAnimator({
-                canvas,
-                gl,
-                screen,
-                cameraPosition,
-                dotSigma: this.dotSigma,
-                maxDots: this.maxDots,
-                maxClans: this.maxClans,
-                maxRecursionDepth: this.maxRecursionDepth,
-                nextGenerationBrightnessFactor: this.nextGenerationBrightnessFactor,
-                minBrightness: this.minBrightness,
-                dotSuppressionThreshold: this.dotSuppressionThreshold,
-                debug: this.debug
+                canvasGL: this.canvasGL,
+                ctxGL: this.ctxGL
             });
         }
+    }
+
+    getDotOccupancyScreen(canvasIndex) {
+        if (!this.phiAnimation) {
+            return this.screen;
+        }
+
+        const occupancyScreen = this.dotOccupancyScreens[canvasIndex - 1];
+        if (!occupancyScreen) {
+            throw new RangeError("Canvas index must be 1, 2, or 3.");
+        }
+        return occupancyScreen;
     }
     
     addFamilyDots(
@@ -89,7 +87,8 @@ export class RDASRenderer {
         iIOD, // index of interocular-axis direction
         iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
         scene, // array of scenes; need at least one per interocular-axis direction
-        recursionDepth // current recursion depth
+        recursionDepth, // current recursion depth
+        canvasIndex = 2
     ) {
         if (recursionDepth > this.maxRecursionDepth || this.dots >= this.maxDots || brightness < this.minBrightness) {
             if(this.debug) console.log("Stopping recursion at depth " + recursionDepth + " with brightness " + brightness + " and dots " + this.dots);
@@ -100,7 +99,16 @@ export class RDASRenderer {
             for (let iCamera2 = 0; iCamera2 < 2; iCamera2++)
                 if ((iIOD2 !== iIOD) || (iCamera2 === iCamera)) {
                     if(this.debug) console.log("Adding bairn dot at depth " + recursionDepth + " with brightness " + brightness + " and dots " + this.dots);
-                    this.addBairnDot(pParentDot, rgbComponentIndex, brightness, iIOD2, iCamera2, scene, recursionDepth);
+                    this.addBairnDot(
+                        pParentDot,
+                        rgbComponentIndex,
+                        brightness,
+                        iIOD2,
+                        iCamera2,
+                        scene,
+                        recursionDepth,
+                        canvasIndex
+                    );
                 }
     }
 
@@ -113,7 +121,8 @@ export class RDASRenderer {
         iIOD, // index of interocular-axis direction
         iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
         scene, // array of scenes; need at least one per interocular-axis direction
-        recursionDepth // current recursion depth
+        recursionDepth, // current recursion depth
+        canvasIndex = 2
     ) {
         if(this.debug) console.log("Adding bairn dot at depth " + recursionDepth + " with brightness " + brightness + " and dots " + this.dots);
         if (this.dots >= this.maxDots) {
@@ -155,18 +164,17 @@ export class RDASRenderer {
             return; // There is an intersection with the scene before reaching the eye
         }
         // check if there is already a dot there
+        const occupancyScreen = this.getDotOccupancyScreen(canvasIndex);
         if (
-            this.screen.getRGBComponent(screenHit.h, screenHit.v, rgbComponentIndex) 
+            occupancyScreen.getRGBComponent(screenHit.h, screenHit.v, rgbComponentIndex)
             >=
             255*brightness*this.dotSuppressionThreshold
-            //this.alreadyThereThreshold // 255*this.minBrightness
         ) {
-            if(this.debug) console.log("Skipping bairn dot at ("+this.screen.h2i(screenHit.h)+", "+this.screen.v2j(screenHit.v)+") because there is already a dot there (brightness "+this.screen.getRGBComponent(screenHit.h, screenHit.v, rgbComponentIndex)+" >= "+255*brightness*this.dotSuppressionThreshold+")");
+            if(this.debug) console.log("Skipping bairn dot at ("+this.screen.h2i(screenHit.h)+", "+this.screen.v2j(screenHit.v)+") because there is already a dot there (brightness "+occupancyScreen.getRGBComponent(screenHit.h, screenHit.v, rgbComponentIndex)+" >= "+255*brightness*this.dotSuppressionThreshold+")");
             return; // There is already a dot there (brightness > this.alreadyThereThreshold), so skip this bairn dot
         }
         // Draw the bairn dot at the calculated position
-        // this.screen.placeGaussianDot(screenHit.h, screenHit.v, colour);
-        this.screen.placeGaussianDot(screenHit.h, screenHit.v, rgbComponentIndex, brightness, this.dotSigma);
+        this.placeDot(screenHit.h, screenHit.v, rgbComponentIndex, brightness, canvasIndex);
         // this.screen.placeDisc(screenHit.h, screenHit.v, rgbComponentIndex, brightness, this.dotSigma);
         this.dots++;
         this.addFamilyDots(
@@ -176,13 +184,60 @@ export class RDASRenderer {
             iIOD, // index of interocular-axis direction
             iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
             scene, // array of scenes; need at least one per interocular-axis direction
-            recursionDepth + 1 // current recursion depth
+            recursionDepth + 1, // current recursion depth
+            canvasIndex
+        );
+    }
+
+    placeDot(h, v, rgbComponentIndex, brightness, canvasIndex) {
+        if (!this.phiAnimation) {
+            const occupancyScreen = this.getDotOccupancyScreen(canvasIndex);
+            occupancyScreen.placeGaussianDot(
+                h,
+                v,
+                rgbComponentIndex,
+                brightness,
+                this.dotSigma
+            );
+        } else {
+            const rgb = [0, 0, 0];
+            rgb[rgbComponentIndex] = Math.round(brightness * 255);
+            this.phiAnimator.drawDot(
+                canvasIndex,
+                this.screen.h2i(h),
+                this.screen.v2j(v),
+                this.dotSigma,
+                `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+            );
+        }
+    }
+
+    // place a dot and its family of bairn dots
+    // 
+    placeDotAndFamily(h, v, rgbComponentIndex, brightness, scene, canvasIndex = 2) {
+        this.placeDot(h, v, rgbComponentIndex, brightness, canvasIndex);
+
+        if (this.debug) {
+            this.n = 0;
+            this.m = 0;
+        }
+
+        this.addFamilyDots(
+            this.screen.hv2World(h, v),
+            rgbComponentIndex,
+            brightness * this.nextGenerationBrightnessFactor,
+            -1,
+            -1,
+            scene,
+            1,
+            canvasIndex
         );
     }
 
     // render multi-angle single-image random-dot stereogram
     render(
-        scene // array of scenes; need at least one per interocular-axis direction
+        scene, // array of scenes; need at least one per interocular-axis direction
+        canvasIndex = 2
     ) {
         if (scene.length < this.cameraPosition.length) {
             alert("Each interocular-axis direction requires its own scene.  Currently there are " + this.cameraPosition.length + " interocular-axis directions, but only " + scene.length + " scenes.");
@@ -202,28 +257,24 @@ export class RDASRenderer {
             const rgbComponentIndex = Math.floor(Math.random() * 3); // 0 for red, 1 for green, 2 for blue
             // initial brightness of the dot
             const brightness = 1; // in the range [0, 1]
-            // this.screen.placeGaussianDot(h, v, color, this.dotSigma);
-            this.screen.placeGaussianDot(h, v, rgbComponentIndex, brightness, this.dotSigma);
-            // this.screen.placeDisc(h, v, rgbComponentIndex, brightness, this.dotSigma);
-            // this.screen.placeGaussianDot(h, v, color);
-            if(this.debug) {
-                this.n = 0;
-                this.m = 0;
-            }
-            this.addFamilyDots(
-                this.screen.hv2World(h, v), // position of parent dot
-                rgbComponentIndex, // red = 0, green = 1, blue = 2 
-                brightness * this.nextGenerationBrightnessFactor, // initial brightness
-                -1, // -1 means no bairns excluded
-                -1, // -1 means no bairns excluded
-                scene, 1 // current recursion depth
+            this.placeDotAndFamily(
+                h,
+                v,
+                rgbComponentIndex,
+                brightness,
+                scene,
+                canvasIndex
             );
             // uncomment this to place first dot in centre of canvas
             // // Randomly choose a position on the screen for the parent dot
             // h = Math.random() * 2 - 1; // horizontal position in normalized device coordinates [-1, 1]
             // v = Math.random() * 2 - 1; // vertical position in normalized device coordinates [-1, 1]
         }
-        this.screen.showImage();
+        if (!this.phiAnimation) {
+            this.screen.showImage();
+        } else if (this.phiDebugView === "animation") {
+            this.phiAnimator.startAnimation();
+        }
         // ctx.putImageData(image, 0, 0);
     }
 }

@@ -11,10 +11,13 @@ import { createObjectPanel } from "./ui/ObjectPanel.js";
 import { createGuiWindow } from "./ui/GuiWindow.js";
 import { ProjectPersistence } from "./persistence/ProjectPersistence.js";
 import { createSlider, createButton, createSmallButton, createSelect, createSwitch, createSection, setFormFieldIdentity } from "./ui/elements.js"
-const canvas = document.getElementById("canvas");
-canvas.style.touchAction = "none";
+const canvas2D = document.getElementById("canvas2D");
+canvas2D.style.touchAction = "none";
+let ctx2D = canvas2D.getContext("2d");
 
-let ctx = canvas.getContext("2d");
+const canvasGL = document.getElementById("canvasGL");
+canvasGL.style.touchAction = "none";
+let ctxGL = canvasGL.getContext("webgl2");
 
 function rotateVector(v, axis, angle) {
 
@@ -89,6 +92,7 @@ const controls = {
     selectedStereoPairId: 1,
     useAllStereoPairs: false,
     phiAnimation: false,
+    phiDebugView: "animation",
     rdasDotSigma: 1.5, // in pixel units
     rdasMaxDots: 1000000,
     rdasMaxClans: 500,
@@ -364,11 +368,14 @@ const sceneManager = new SceneManager({scenes});
 
 function renderScene() {
 
+    canvasGL.hidden = controls.renderer !== "rds" || !controls.phiAnimation;
+
     rendererManager.render({
         camera,
         controls,
-        // canvas,
-        ctx,
+        canvasGL,
+        ctxGL,
+        ctx: ctx2D,
         scenes:
             (controls.renderer === "rds" && controls.useAllStereoPairs)
             ? controls.stereoPairs.map(stereo => {
@@ -642,10 +649,16 @@ function removeSceneObject(id) {
 }
 function resizeCanvas() {
 
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
 
-    ctx = canvas.getContext("2d");
+    canvas2D.width = width;
+    canvas2D.height = height;
+    canvasGL.width = width;
+    canvasGL.height = height;
+
+    ctx2D = canvas2D.getContext("2d");
+    ctxGL?.viewport(0, 0, width, height);
 
     renderScene();
 }
@@ -787,7 +800,7 @@ function requestViewportUiUpdate() {
 }
 
 new InputController({
-    canvas,
+    canvas: canvas2D,
     camera,
     requestRender,
     requestViewportUiUpdate,
