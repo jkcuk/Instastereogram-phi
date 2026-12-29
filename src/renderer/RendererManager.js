@@ -132,21 +132,38 @@ export class RendererManager {
                     : [getSelectedStereo()]
                         .filter(Boolean);   // removes null if getSelectedStereo() returns null
 
-            const eyeSets =
-                pairs.map(stereo => {
+            const cameraPositionCache = new Map();
+            const cameraPositionsAtTime = time => {
+                if (!cameraPositionCache.has(time)) {
+                    cameraPositionCache.set(
+                        time,
+                        pairs.map(stereo => {
+                            const eyeSeparation =
+                                controls.ipd +
+                                (controls.derivatives?.ipd ?? 0) * time;
+                            const angle =
+                                stereo.angle +
+                                (stereo.derivatives?.angle ?? 0) * time;
+                            const screenDistance =
+                                controls.screenDistance +
+                                (controls.derivatives?.screenDistance ?? 0) * time;
+                            const h = eyeSeparation / 2 * Math.cos(angle);
+                            const v = eyeSeparation / 2 * Math.sin(angle);
 
-                    const h = controls.ipd / 2 * Math.cos( stereo.angle );
-                    const v = controls.ipd / 2 * Math.sin( stereo.angle );
-
-                    return [
-                        camera.u.mul(-h)
-                            .add( camera.v.mul(-v) )
-                            .add( camera.n.mul( controls.screenDistance ) ),
-                        camera.u.mul(+h)
-                            .add( camera.v.mul(+v) )
-                            .add( camera.n.mul( controls.screenDistance ) )
-                    ];
-                });
+                            return [
+                                camera.u.mul(-h)
+                                    .add(camera.v.mul(-v))
+                                    .add(camera.n.mul(screenDistance)),
+                                camera.u.mul(+h)
+                                    .add(camera.v.mul(+v))
+                                    .add(camera.n.mul(screenDistance))
+                            ];
+                        })
+                    );
+                }
+                return cameraPositionCache.get(time);
+            };
+            const eyeSets = cameraPositionsAtTime(0);
 
             const renderer =
                 new RDASRenderer(
@@ -163,6 +180,9 @@ export class RendererManager {
                         debug: controls.debug,
                         phiAnimation: controls.phiAnimation,
                         phiDebugView: controls.phiDebugView ?? "animation",
+                        time: controls.phiTime ?? 0,
+                        cameraPositionsAtTime,
+                        screenWidthRate: controls.derivatives?.screenWidth ?? 0,
                         canvasGL,
                         ctxGL
                     }
@@ -181,7 +201,7 @@ export class RendererManager {
                 }
 
                 const animator = renderer.phiAnimator;
-                animator.omega = controls.phiOmega ?? 2 * Math.PI * 0.5;
+                animator.omega = 2 * Math.PI * (controls.phiFrequencyHz ?? 0.5);
                 animator.setDebugLayer(debugLayer);
                 animator.clearCanvases();
 

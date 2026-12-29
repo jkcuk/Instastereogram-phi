@@ -106,10 +106,16 @@ export class ProjectPersistence {
             throw new Error("The project must contain at least one scene.");
         }
 
-        Object.assign(
-            this.controls,
-            data.controls
-        );
+        const loadedControls = { ...data.controls };
+        if (
+            loadedControls.phiFrequencyHz === undefined &&
+            Number.isFinite(loadedControls.phiOmega)
+        ) {
+            loadedControls.phiFrequencyHz =
+                loadedControls.phiOmega / (2 * Math.PI);
+        }
+        delete loadedControls.phiOmega;
+        Object.assign(this.controls, loadedControls);
 
         this.scenes.length = 0;
         this.scenes.push(...data.scenes);

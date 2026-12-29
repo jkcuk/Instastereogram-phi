@@ -495,15 +495,33 @@ export function createCameraPanel({
         );
 
         if (controls.phiAnimation) {
-            controls.phiOmega ??= 2 * Math.PI * 0.5;
-            createNumberInput(
+            controls.phiFrequencyHz ??= controls.phiOmega === undefined
+                ? 0.5
+                : controls.phiOmega / (2 * Math.PI);
+            controls.phiTime ??= 0;
+            createSlider(
                 stereoGroup,
-                "Angular frequency ω (rad/s)",
-                controls.phiOmega,
+                "Natural frequency (Hz)",
+                0,
+                5,
+                0.01,
+                controls.phiFrequencyHz,
                 value => {
-                    controls.phiOmega = value;
-                    renderScene();
-                }
+                    controls.phiFrequencyHz = value;
+                },
+                renderScene
+            );
+            createSlider(
+                stereoGroup,
+                "Phi sample time t0 (s)",
+                -10,
+                10,
+                0.01,
+                controls.phiTime,
+                value => {
+                    controls.phiTime = value;
+                },
+                renderScene
             );
 
             createSelect(

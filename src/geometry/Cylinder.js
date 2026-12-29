@@ -38,7 +38,7 @@ export class Cylinder {
         const ocPerp = oc.sub(axis.mul(originAxis));
         const a = dPerp.dot(dPerp);
         const b = ocPerp.dot(dPerp);
-        const c = ocPerp.dot(ocPerp) - this.radius * this.radius;
+        const c = ocPerp.dot(ocPerp) - radius * radius;
         const discriminant = b * b - a * c;
         if (discriminant >= 0 && a !== 0) {
             const sqrtDiscriminant = Math.sqrt(discriminant);

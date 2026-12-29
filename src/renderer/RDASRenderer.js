@@ -29,7 +29,11 @@ export class RDASRenderer {
     canvasGL;
     ctxGL;
     dotOccupancyScreens;
+    cameraPositionsAtTime;
+    screenWidthRate = 0;
+    screenRectanglesAtTime = new Map();
     dt = 0.1
+    time = 0;
 
     n = 0;
     m = 0;
@@ -78,6 +82,46 @@ export class RDASRenderer {
             throw new RangeError("Canvas index must be 1, 2, or 3.");
         }
         return occupancyScreen;
+    }
+
+    getScreenScaleAtTime(time) {
+        const screenWidth = 2 * this.screen.hHalfAxis.length();
+        if (screenWidth === 0) {
+            throw new RangeError("Screen width must be positive.");
+        }
+        const scale = (screenWidth + this.screenWidthRate * time) / screenWidth;
+        if (scale <= 0) {
+            throw new RangeError("Screen width must remain positive at the sample time.");
+        }
+        return scale;
+    }
+
+    getScreenPointAtTime(h, v, time) {
+        const scale = this.getScreenScaleAtTime(time);
+        return this.screen.center
+            .add(this.screen.hHalfAxis.mul(h * scale))
+            .add(this.screen.vHalfAxis.mul(v * scale));
+    }
+
+    getScreenRectangleAtTime(time) {
+        const scale = this.getScreenScaleAtTime(time);
+        if (scale === 1) {
+            return this.screenRectangle;
+        }
+        if (!this.screenRectanglesAtTime.has(time)) {
+            this.screenRectanglesAtTime.set(
+                time,
+                new Rectangle(
+                    this.screen.center,
+                    this.screen.hHalfAxis.mul(scale),
+                    this.screen.vHalfAxis.mul(scale),
+                    this.screen.hHalfAxis.length() * 2 * scale,
+                    this.screen.vHalfAxis.length() * 2 * scale,
+                    this.screenRectangle.material
+                )
+            );
+        }
+        return this.screenRectanglesAtTime.get(time);
     }
     
     addFamilyDots(
@@ -135,7 +179,8 @@ export class RDASRenderer {
         // construct the position that corresponds to the bairn
         // first, cast a ray from camera #parentCameraIndex of 
         // interocular-axis-direction #iod to the parent dot position, ...
-        const ray1 = new Ray(this.cameraPosition[iIOD][iCamera], pParentDot.sub(this.cameraPosition[iIOD][iCamera]));
+        const cameraPositions = this.cameraPositionsAtTime?.(time) ?? this.cameraPosition;
+        const ray1 = new Ray(cameraPositions[iIOD][iCamera], pParentDot.sub(cameraPositions[iIOD][iCamera]));
         // ... find where it intersects scene #iod, ...
         const sceneHit1 = scene[iIOD].hit(ray1, time);
         if (!sceneHit1) {
@@ -144,7 +189,7 @@ export class RDASRenderer {
         }
         // ... cast a ray from the scene-intersection position to the other camera
         // (#(1-iCamera)) of the interocular-axis direction
-        const sceneHit12camera2 = this.cameraPosition[iIOD][1 - iCamera].sub(sceneHit1.p);
+        const sceneHit12camera2 = cameraPositions[iIOD][1 - iCamera].sub(sceneHit1.p);
         const ray2 = new Ray(sceneHit1.p, sceneHit12camera2);
         // // ... cast a ray from the other camera (#1-parentCameraIndex) of 
         // // interocular-axis-direction #iod to the intersection position, ...
@@ -153,7 +198,7 @@ export class RDASRenderer {
         //   hitRecord.p.sub(this.cameraPosition[iIOD][1-iCamera])
         // );
         // ... and find its intersection with the autostereogram screen plane.  Its position is the position of the bairn dot.
-        const screenHit = this.screenRectangle.tphvHit(ray2, time);
+        const screenHit = this.getScreenRectangleAtTime(time).tphvHit(ray2, time);
         // Check that the bairn-dot position is on the screen plane and within the screen bounds
         if (!screenHit) {
             if(this.debug) console.log("Skipping bairn dot at (" + pParentDot.x + ", " + pParentDot.y + ", " + pParentDot.z + ") because there is no intersection with the screen plane");
@@ -227,7 +272,7 @@ export class RDASRenderer {
         }
 
         this.addFamilyDots(
-            this.screen.hv2World(h, v),
+            this.getScreenPointAtTime(h, v, time),
             rgbComponentIndex,
             brightness * this.nextGenerationBrightnessFactor,
             -1,
@@ -263,7 +308,7 @@ export class RDASRenderer {
             const brightness = 1; // in the range [0, 1]
 
             if (this.phiAnimation) {
-                let time = -this.dt;
+                let time = this.time - this.dt;
                 for (const canvasIndex of [1, 2, 3]) {
                     this.placeDotAndFamily(
                         h,
