@@ -92,9 +92,15 @@ const controls = {
     selectedStereoPairId: 1,
     useAllStereoPairs: false,
     phiAnimation: false,
-    phiFrequencyHz: 0.5,
+    phiFrequencyHz: 2.0,
     phiTime: 0,
     phiDebugView: "animation",
+    viewportDerivatives: {
+        centre: { x: 0, y: 0, z: 0 },
+        yaw: 0,
+        pitch: 0,
+        roll: 0
+    },
     rdasDotSigma: 1.5, // in pixel units
     rdasMaxDots: 1000000,
     rdasMaxClans: 500,

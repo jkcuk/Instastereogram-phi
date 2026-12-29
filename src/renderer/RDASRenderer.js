@@ -30,7 +30,8 @@ export class RDASRenderer {
     ctxGL;
     dotOccupancyScreens;
     cameraPositionsAtTime;
-    screenWidthRate = 0;
+    screenGeometryAtTime;
+    screenGeometriesAtTime = new Map();
     screenRectanglesAtTime = new Map();
     dt = 0.1
     time = 0;
@@ -84,39 +85,49 @@ export class RDASRenderer {
         return occupancyScreen;
     }
 
-    getScreenScaleAtTime(time) {
+    getScreenGeometryAtTime(time) {
+        if (this.screenGeometriesAtTime.has(time)) {
+            return this.screenGeometriesAtTime.get(time);
+        }
+
         const screenWidth = 2 * this.screen.hHalfAxis.length();
         if (screenWidth === 0) {
             throw new RangeError("Screen width must be positive.");
         }
-        const scale = (screenWidth + this.screenWidthRate * time) / screenWidth;
-        if (scale <= 0) {
-            throw new RangeError("Screen width must remain positive at the sample time.");
-        }
-        return scale;
+        const geometry = this.screenGeometryAtTime
+            ? this.screenGeometryAtTime(time)
+            : {
+                center: this.screen.center,
+                hHalfAxis: this.screen.hHalfAxis,
+                vHalfAxis: this.screen.vHalfAxis
+            };
+        this.screenGeometriesAtTime.set(time, geometry);
+        return geometry;
     }
 
     getScreenPointAtTime(h, v, time) {
-        const scale = this.getScreenScaleAtTime(time);
-        return this.screen.center
-            .add(this.screen.hHalfAxis.mul(h * scale))
-            .add(this.screen.vHalfAxis.mul(v * scale));
+        const { center, hHalfAxis, vHalfAxis } = this.getScreenGeometryAtTime(time);
+        return center
+            .add(hHalfAxis.mul(h))
+            .add(vHalfAxis.mul(v));
     }
 
     getScreenRectangleAtTime(time) {
-        const scale = this.getScreenScaleAtTime(time);
-        if (scale === 1) {
+        const { center, hHalfAxis, vHalfAxis } = this.getScreenGeometryAtTime(time);
+        if (center === this.screen.center &&
+            hHalfAxis === this.screen.hHalfAxis &&
+            vHalfAxis === this.screen.vHalfAxis) {
             return this.screenRectangle;
         }
         if (!this.screenRectanglesAtTime.has(time)) {
             this.screenRectanglesAtTime.set(
                 time,
                 new Rectangle(
-                    this.screen.center,
-                    this.screen.hHalfAxis.mul(scale),
-                    this.screen.vHalfAxis.mul(scale),
-                    this.screen.hHalfAxis.length() * 2 * scale,
-                    this.screen.vHalfAxis.length() * 2 * scale,
+                    center,
+                    hHalfAxis,
+                    vHalfAxis,
+                    hHalfAxis.length() * 2,
+                    vHalfAxis.length() * 2,
                     this.screenRectangle.material
                 )
             );

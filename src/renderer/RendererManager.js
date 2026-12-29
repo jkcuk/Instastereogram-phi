@@ -2,6 +2,7 @@ import { Renderer } from "./Renderer.js";
 import { AnaglyphRenderer } from "./AnaglyphRenderer.js";
 import { RDASRenderer } from "./RDASRenderer.js";
 import { Screen } from "../screen/Screen.js";
+import { Camera } from "../camera/Camera.js";
 
 export class RendererManager {
     activePhiAnimator = null;
@@ -133,8 +134,32 @@ export class RendererManager {
                         .filter(Boolean);   // removes null if getSelectedStereo() returns null
 
             const cameraPositionCache = new Map();
+            const viewportAtTime = time => {
+                const rates = controls.viewportDerivatives ?? {};
+                const centreRates = rates.centre ?? {};
+                const widthRate = controls.derivatives?.screenWidth ?? 0;
+                const width = camera.width + widthRate * time;
+                if (width <= 0) {
+                    throw new RangeError("Viewport width must remain positive at the sample time.");
+                }
+
+                const viewport = new Camera(width);
+                viewport.setCentre(
+                    camera.centre.x + (centreRates.x ?? 0) * time,
+                    camera.centre.y + (centreRates.y ?? 0) * time,
+                    camera.centre.z + (centreRates.z ?? 0) * time
+                );
+                const angles = camera.getEulerAngles(false);
+                viewport.setEulerAngles(
+                    angles.yaw + (rates.yaw ?? 0) * time,
+                    angles.pitch + (rates.pitch ?? 0) * time,
+                    angles.roll + (rates.roll ?? 0) * time
+                );
+                return viewport;
+            };
             const cameraPositionsAtTime = time => {
                 if (!cameraPositionCache.has(time)) {
+                    const viewport = viewportAtTime(time);
                     cameraPositionCache.set(
                         time,
                         pairs.map(stereo => {
@@ -151,17 +176,26 @@ export class RendererManager {
                             const v = eyeSeparation / 2 * Math.sin(angle);
 
                             return [
-                                camera.u.mul(-h)
-                                    .add(camera.v.mul(-v))
-                                    .add(camera.n.mul(screenDistance)),
-                                camera.u.mul(+h)
-                                    .add(camera.v.mul(+v))
-                                    .add(camera.n.mul(screenDistance))
+                                viewport.u.mul(-h)
+                                    .add(viewport.v.mul(-v))
+                                    .add(viewport.n.mul(screenDistance)),
+                                viewport.u.mul(+h)
+                                    .add(viewport.v.mul(+v))
+                                    .add(viewport.n.mul(screenDistance))
                             ];
                         })
                     );
                 }
                 return cameraPositionCache.get(time);
+            };
+            const screenGeometryAtTime = time => {
+                const viewport = viewportAtTime(time);
+                const hh = 0.5 * viewport.width * ctx.canvas.height / ctx.canvas.width;
+                return {
+                    center: viewport.centre,
+                    hHalfAxis: viewport.u.mul(viewport.width / 2),
+                    vHalfAxis: viewport.v.mul(hh)
+                };
             };
             const eyeSets = cameraPositionsAtTime(0);
 
@@ -182,7 +216,7 @@ export class RendererManager {
                         phiDebugView: controls.phiDebugView ?? "animation",
                         time: controls.phiTime ?? 0,
                         cameraPositionsAtTime,
-                        screenWidthRate: controls.derivatives?.screenWidth ?? 0,
+                        screenGeometryAtTime,
                         canvasGL,
                         ctxGL
                     }

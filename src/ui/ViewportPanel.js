@@ -1,7 +1,8 @@
 import {
     createSlider,
     createButton,
-    createSection
+    createSection,
+    createNumberInput
 }
 from "./elements.js";
 
@@ -20,6 +21,53 @@ export function createViewportPanel({
             "Viewport",
             true
         );
+
+    if (controls.renderer === "rds" && controls.phiAnimation) {
+        controls.derivatives ??= {};
+        controls.derivatives.screenWidth ??= 0;
+        controls.viewportDerivatives ??= {};
+        controls.viewportDerivatives.centre ??= { x: 0, y: 0, z: 0 };
+        controls.viewportDerivatives.yaw ??= 0;
+        controls.viewportDerivatives.pitch ??= 0;
+        controls.viewportDerivatives.roll ??= 0;
+
+        const ratesGroup = createSection(
+            viewportGroup,
+            "Viewport rates",
+            true
+        );
+        for (const component of ["x", "y", "z"]) {
+            createNumberInput(
+                ratesGroup,
+                `d(Centre ${component.toUpperCase()})/dt (m/s)`,
+                controls.viewportDerivatives.centre[component],
+                value => {
+                    controls.viewportDerivatives.centre[component] = value;
+                    requestRender();
+                }
+            );
+        }
+        createNumberInput(
+            ratesGroup,
+            "d(Width)/dt (m/s)",
+            controls.derivatives.screenWidth,
+            value => {
+                controls.derivatives.screenWidth = value;
+                requestRender();
+            }
+        );
+        for (const angle of ["yaw", "pitch", "roll"]) {
+            createNumberInput(
+                ratesGroup,
+                `d(${angle[0].toUpperCase()}${angle.slice(1)})/dt (deg/s)`,
+                controls.viewportDerivatives[angle],
+                value => {
+                    controls.viewportDerivatives[angle] = value;
+                    requestRender();
+                }
+            );
+        }
+    }
 
     const centreXSlider =
         createSlider(

@@ -286,16 +286,6 @@ export function createCameraPanel({
                 renderScene();
             }
         );
-        controls.derivatives.screenWidth ??= 0;
-        createNumberInput(
-            stereoGroup,
-            "d(Screen width)/dt (m/s)",
-            controls.derivatives.screenWidth,
-            value => {
-                controls.derivatives.screenWidth = value;
-                renderScene();
-            }
-        );
     }
 
     // createSlider(

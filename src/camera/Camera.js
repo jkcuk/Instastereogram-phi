@@ -56,7 +56,7 @@ export class Camera {
         );
     }
 
-    getEulerAngles() {
+    getEulerAngles(round = true) {
 
         //
         // Rotation matrix:
@@ -128,10 +128,15 @@ export class Camera {
                 0;
         }
 
+        const toDegrees = angle => {
+            const degrees = angle * 180 / Math.PI;
+            return round ? Math.round(degrees) : degrees;
+        };
+
         return {
-            yaw: Math.round( yaw * 180 / Math.PI ),
-            pitch: Math.round( pitch * 180 / Math.PI ),
-            roll: Math.round( roll * 180 / Math.PI )
+            yaw: toDegrees(yaw),
+            pitch: toDegrees(pitch),
+            roll: toDegrees(roll)
         };
     }
 
