@@ -11,6 +11,7 @@ from "./elements.js";
 export function createCameraPanel({
     root,
     controls,
+    rendererManager,
     scenes,
     renderScene,
     rebuildGui,
@@ -489,6 +490,7 @@ export function createCameraPanel({
                 ? 0.5
                 : controls.phiOmega / (2 * Math.PI);
             controls.phiTime ??= 0;
+            controls.phiDt ??= 0.1;
             createSlider(
                 stereoGroup,
                 "Natural frequency (Hz)",
@@ -498,6 +500,18 @@ export function createCameraPanel({
                 controls.phiFrequencyHz,
                 value => {
                     controls.phiFrequencyHz = value;
+                },
+                renderScene
+            );
+            createSlider(
+                stereoGroup,
+                "Temporal sample spacing dt (s)",
+                -1,
+                1,
+                0.01,
+                controls.phiDt,
+                value => {
+                    controls.phiDt = value;
                 },
                 renderScene
             );
@@ -526,9 +540,8 @@ export function createCameraPanel({
                 controls.phiDebugView,
                 value => {
                     controls.phiDebugView = value;
-                },
-                renderScene,
-                rebuildGui
+                    rendererManager.setPhiDebugView(value);
+                }
             );
         }
 

@@ -4,8 +4,34 @@ import { RDASRenderer } from "./RDASRenderer.js";
 import { Screen } from "../screen/Screen.js";
 import { Camera } from "../camera/Camera.js";
 
+const phiDebugLayers = {
+    animation: 0,
+    canvas1: 1,
+    canvas2: 2,
+    canvas3: 3
+};
+
 export class RendererManager {
     activePhiAnimator = null;
+
+    setPhiDebugView(view) {
+        const layer = phiDebugLayers[view];
+        if (layer === undefined) {
+            throw new Error(`Unknown phi animation view: ${view}`);
+        }
+        const animator = this.activePhiAnimator;
+        if (!animator) {
+            return;
+        }
+
+        if (layer === 0) {
+            animator.setDebugLayer(layer);
+            animator.startAnimation();
+        } else {
+            animator.stopAnimation();
+            animator.setDebugLayer(layer);
+        }
+    }
 
     render({
         camera,
@@ -215,6 +241,7 @@ export class RendererManager {
                         phiAnimation: controls.phiAnimation,
                         phiDebugView: controls.phiDebugView ?? "animation",
                         time: controls.phiTime ?? 0,
+                        dt: controls.phiDt ?? 0.1,
                         cameraPositionsAtTime,
                         screenGeometryAtTime,
                         canvasGL,
@@ -223,20 +250,14 @@ export class RendererManager {
                 );
 
             if (controls.phiAnimation) {
-                const viewLayers = {
-                    animation: 0,
-                    canvas1: 1,
-                    canvas2: 2,
-                    canvas3: 3
-                };
-                const debugLayer = viewLayers[controls.phiDebugView ?? "animation"];
+                const debugLayer = phiDebugLayers[controls.phiDebugView ?? "animation"];
                 if (debugLayer === undefined) {
                     throw new Error(`Unknown phi animation view: ${controls.phiDebugView}`);
                 }
 
                 const animator = renderer.phiAnimator;
                 animator.omega = 2 * Math.PI * (controls.phiFrequencyHz ?? 0.5);
-                animator.setDebugLayer(debugLayer);
+                animator.setDebugLayer(debugLayer, false);
                 animator.clearCanvases();
 
                 // if (debugLayer === 0) {

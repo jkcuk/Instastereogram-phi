@@ -293,8 +293,8 @@ export function createSelect(parent, label, options, value, onChange, render, re
     }
     select.addEventListener("change", () => {
         onChange(select.value);
-        render();
-        rebuild();
+        render?.();
+        rebuild?.();
     });
     wrapper.append(title, select);
     parent.appendChild(wrapper);

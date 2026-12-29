@@ -176,15 +176,18 @@ export class PhiAnimator {
         float m3 = 0.5 * ( 1.0 + sin(omegaT + 0.2*twoPi) );
 
         if (debugLayer == 1) {
-            fragColor = c1*m1;
+            fragColor.rgb = c1.rgb;
+            fragColor.a = 1.0;
             return;
         }
         if (debugLayer == 2) {
-            fragColor = c2*m2;
+            fragColor.rgb = c2.rgb;
+            fragColor.a = 1.0;
             return;
         }
         if (debugLayer == 3) {
-            fragColor = c3*m3;
+            fragColor.rgb = c3.rgb;
+            fragColor.a = 1.0;
             return;
         }
 
@@ -346,11 +349,17 @@ export class PhiAnimator {
         context.fill();
     }
 
-    setDebugLayer(layer) {
+    setDebugLayer(layer, redraw = true) {
         if (!Number.isInteger(layer) || layer < 0 || layer > 3) {
             throw new RangeError("Debug layer must be 0 (animation) or 1, 2, or 3.");
         }
         this.debugLayer = layer;
+        this.ctxGL.useProgram(this.program);
+        this.ctxGL.uniform1i(this.debugLayerLocation, layer);
+        if (redraw) {
+            this.ctxGL.bindVertexArray(this.vao);
+            this.ctxGL.drawArrays(this.ctxGL.TRIANGLES, 0, 6);
+        }
     }
 
 

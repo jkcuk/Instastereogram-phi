@@ -94,6 +94,7 @@ const controls = {
     phiAnimation: false,
     phiFrequencyHz: 2.0,
     phiTime: 0,
+    phiDt: 0.1,
     phiDebugView: "animation",
     viewportDerivatives: {
         centre: { x: 0, y: 0, z: 0 },
@@ -1000,6 +1001,7 @@ function createGui() {
     createCameraPanel({
         root,
         controls,
+        rendererManager,
         scenes,
         renderScene,
         rebuildGui,
