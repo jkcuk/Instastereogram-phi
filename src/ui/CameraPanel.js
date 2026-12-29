@@ -495,6 +495,17 @@ export function createCameraPanel({
         );
 
         if (controls.phiAnimation) {
+            controls.phiOmega ??= 2 * Math.PI * 0.5;
+            createNumberInput(
+                stereoGroup,
+                "Angular frequency ω (rad/s)",
+                controls.phiOmega,
+                value => {
+                    controls.phiOmega = value;
+                    renderScene();
+                }
+            );
+
             createSelect(
                 stereoGroup,
                 "Phi animation view (debug)",

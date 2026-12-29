@@ -181,17 +181,18 @@ export class RendererManager {
                 }
 
                 const animator = renderer.phiAnimator;
+                animator.omega = controls.phiOmega ?? 2 * Math.PI * 0.5;
                 animator.setDebugLayer(debugLayer);
                 animator.clearCanvases();
 
-                if (debugLayer === 0) {
-                    for (const canvasIndex of [1, 2, 3]) {
-                        renderer.render(scenes, canvasIndex);
-                    }
-                } else {
-                    renderer.render(scenes, debugLayer);
-                    animator.render(0);
-                }
+                // if (debugLayer === 0) {
+                //     for (const canvasIndex of [1, 2, 3]) {
+                //         renderer.render(scenes, canvasIndex);
+                //     }
+                // } else {
+                renderer.render(scenes);
+                animator.render(0);
+                // }
 
                 this.activePhiAnimator = animator;
             } else {

@@ -88,7 +88,8 @@ export class RDASRenderer {
         iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
         scene, // array of scenes; need at least one per interocular-axis direction
         recursionDepth, // current recursion depth
-        canvasIndex = 2
+        canvasIndex = 2,
+        time = 0
     ) {
         if (recursionDepth > this.maxRecursionDepth || this.dots >= this.maxDots || brightness < this.minBrightness) {
             if(this.debug) console.log("Stopping recursion at depth " + recursionDepth + " with brightness " + brightness + " and dots " + this.dots);
@@ -107,7 +108,8 @@ export class RDASRenderer {
                         iCamera2,
                         scene,
                         recursionDepth,
-                        canvasIndex
+                        canvasIndex,
+                        time
                     );
                 }
     }
@@ -122,7 +124,8 @@ export class RDASRenderer {
         iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
         scene, // array of scenes; need at least one per interocular-axis direction
         recursionDepth, // current recursion depth
-        canvasIndex = 2
+        canvasIndex = 2,
+        time = 0
     ) {
         if(this.debug) console.log("Adding bairn dot at depth " + recursionDepth + " with brightness " + brightness + " and dots " + this.dots);
         if (this.dots >= this.maxDots) {
@@ -134,7 +137,7 @@ export class RDASRenderer {
         // interocular-axis-direction #iod to the parent dot position, ...
         const ray1 = new Ray(this.cameraPosition[iIOD][iCamera], pParentDot.sub(this.cameraPosition[iIOD][iCamera]));
         // ... find where it intersects scene #iod, ...
-        const sceneHit1 = scene[iIOD].hit(ray1);
+        const sceneHit1 = scene[iIOD].hit(ray1, time);
         if (!sceneHit1) {
             if(this.debug) console.log("Skipping bairn dot at (" + pParentDot.x + ", " + pParentDot.y + ", " + pParentDot.z + ") because there is no intersection with scene " + iIOD);
             return; // No intersection with scene
@@ -150,7 +153,7 @@ export class RDASRenderer {
         //   hitRecord.p.sub(this.cameraPosition[iIOD][1-iCamera])
         // );
         // ... and find its intersection with the autostereogram screen plane.  Its position is the position of the bairn dot.
-        const screenHit = this.screenRectangle.tphvHit(ray2);
+        const screenHit = this.screenRectangle.tphvHit(ray2, time);
         // Check that the bairn-dot position is on the screen plane and within the screen bounds
         if (!screenHit) {
             if(this.debug) console.log("Skipping bairn dot at (" + pParentDot.x + ", " + pParentDot.y + ", " + pParentDot.z + ") because there is no intersection with the screen plane");
@@ -158,7 +161,7 @@ export class RDASRenderer {
         }
         // also check that there isn't some other intersection with the scene between the scene-intersection position
         // and the second eye
-        const sceneHit2 = scene[iIOD].hit(ray2);
+        const sceneHit2 = scene[iIOD].hit(ray2, time);
         if (sceneHit2 && sceneHit2.t < sceneHit12camera2.length()) {
             if(this.debug) console.log("Skipping bairn dot at ("+this.screen.h2i(screenHit.h)+", "+this.screen.v2j(screenHit.v)+") because of obstruction");
             return; // There is an intersection with the scene before reaching the eye
@@ -185,7 +188,8 @@ export class RDASRenderer {
             iCamera, // index of camera that corresponds to interocular-axis direction #iIOD; 0 or 1
             scene, // array of scenes; need at least one per interocular-axis direction
             recursionDepth + 1, // current recursion depth
-            canvasIndex
+            canvasIndex,
+            time
         );
     }
 
@@ -214,7 +218,7 @@ export class RDASRenderer {
 
     // place a dot and its family of bairn dots
     // 
-    placeDotAndFamily(h, v, rgbComponentIndex, brightness, scene, canvasIndex = 2) {
+    placeDotAndFamily(h, v, rgbComponentIndex, brightness, scene, canvasIndex = 2, time = 0) {
         this.placeDot(h, v, rgbComponentIndex, brightness, canvasIndex);
 
         if (this.debug) {
@@ -230,14 +234,14 @@ export class RDASRenderer {
             -1,
             scene,
             1,
-            canvasIndex
+            canvasIndex,
+            time
         );
     }
 
     // render multi-angle single-image random-dot stereogram
     render(
-        scene, // array of scenes; need at least one per interocular-axis direction
-        canvasIndex = 2
+        scene // array of scenes; need at least one per interocular-axis direction
     ) {
         if (scene.length < this.cameraPosition.length) {
             alert("Each interocular-axis direction requires its own scene.  Currently there are " + this.cameraPosition.length + " interocular-axis directions, but only " + scene.length + " scenes.");
@@ -257,14 +261,30 @@ export class RDASRenderer {
             const rgbComponentIndex = Math.floor(Math.random() * 3); // 0 for red, 1 for green, 2 for blue
             // initial brightness of the dot
             const brightness = 1; // in the range [0, 1]
-            this.placeDotAndFamily(
-                h,
-                v,
-                rgbComponentIndex,
-                brightness,
-                scene,
-                canvasIndex
-            );
+
+            if (this.phiAnimation) {
+                let time = -this.dt;
+                for (const canvasIndex of [1, 2, 3]) {
+                    this.placeDotAndFamily(
+                        h,
+                        v,
+                        rgbComponentIndex,
+                        brightness,
+                        scene,
+                        canvasIndex,
+                        time
+                    );
+                    time += this.dt;
+                }
+            } else {
+                this.placeDotAndFamily(
+                    h,
+                    v,
+                    rgbComponentIndex,
+                    brightness,
+                    scene
+                );
+            }
             // uncomment this to place first dot in centre of canvas
             // // Randomly choose a position on the screen for the parent dot
             // h = Math.random() * 2 - 1; // horizontal position in normalized device coordinates [-1, 1]

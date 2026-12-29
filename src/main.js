@@ -92,6 +92,7 @@ const controls = {
     selectedStereoPairId: 1,
     useAllStereoPairs: false,
     phiAnimation: false,
+    phiOmega: 2 * Math.PI * 0.5,
     phiDebugView: "animation",
     rdasDotSigma: 1.5, // in pixel units
     rdasMaxDots: 1000000,
