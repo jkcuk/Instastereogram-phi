@@ -5,6 +5,7 @@ import { RendererManager } from "./renderer/RendererManager.js";
 import { Camera } from "./camera/Camera.js";
 import { InputController } from "./input/InputController.js";
 import { createCameraPanel } from "./ui/CameraPanel.js";
+import { createPhiAnimationPanel } from "./ui/PhiAnimationPanel.js";
 import { createViewportPanel } from "./ui/ViewportPanel.js";
 import { createScenePanel } from "./ui/ScenePanel.js";
 import { createObjectPanel } from "./ui/ObjectPanel.js";
@@ -716,6 +717,21 @@ function rebuildGui() {
     const scrollTop =
         existingContent?.scrollTop ?? 0;
 
+    const contentTop =
+        existingContent?.getBoundingClientRect().top ?? 0;
+    const scrollAnchor =
+        Array.from(existingContent?.querySelectorAll(":scope > div > details") ?? [])
+            .find(section => {
+                const title = section.querySelector(":scope > summary")?.textContent;
+                return title !== "Phi Animation" &&
+                    section.getBoundingClientRect().bottom > contentTop;
+            });
+    const scrollAnchorTitle =
+        scrollAnchor?.querySelector(":scope > summary")?.textContent;
+    const scrollAnchorOffset = scrollAnchor
+        ? scrollAnchor.getBoundingClientRect().top - contentTop
+        : undefined;
+
     const panelTop =
         existing?.style.top;
 
@@ -767,9 +783,27 @@ function rebuildGui() {
     }
 
     if (newContent) {
+        const restoreScrollPosition = () => {
+            const anchor = scrollAnchorTitle &&
+                Array.from(newContent.querySelectorAll(":scope > div > details"))
+                    .find(section =>
+                        section.querySelector(":scope > summary")?.textContent === scrollAnchorTitle
+                    );
 
+            if (anchor && scrollAnchorOffset !== undefined) {
+                const currentOffset =
+                    anchor.getBoundingClientRect().top -
+                    newContent.getBoundingClientRect().top;
+                newContent.scrollTop += currentOffset - scrollAnchorOffset;
+            } else {
+                newContent.scrollTop = scrollTop;
+            }
+        };
+
+        newContent.scrollTop = scrollTop;
+        restoreScrollPosition();
         requestAnimationFrame(() => {
-            newContent.scrollTop = scrollTop;
+            restoreScrollPosition();
         });
     }
 }
@@ -1001,7 +1035,6 @@ function createGui() {
     createCameraPanel({
         root,
         controls,
-        rendererManager,
         scenes,
         renderScene,
         rebuildGui,
@@ -1009,6 +1042,14 @@ function createGui() {
         // meanIPD,
         nextStereoIdRef,
         createTextInput
+    });
+
+    createPhiAnimationPanel({
+        root,
+        controls,
+        rendererManager,
+        renderScene,
+        rebuildGui
     });
 
     viewportUI =
