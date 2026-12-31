@@ -377,7 +377,7 @@ const sceneManager = new SceneManager({scenes});
 
 function renderScene() {
 
-    canvasGL.hidden = controls.renderer !== "rds" || !controls.phiAnimation;
+    canvasGL.hidden = !controls.phiAnimation;
 
     rendererManager.render({
         camera,

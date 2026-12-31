@@ -573,7 +573,7 @@ export function createObjectPanel({
         );
     }
 
-    if (controls.renderer === "rds" && controls.phiAnimation) {
+    if (controls.phiAnimation) {
         const derivativeSection = createSection(
             editor,
             "Geometric parameter rates",

@@ -22,7 +22,7 @@ export function createViewportPanel({
             true
         );
 
-    if (controls.renderer === "rds" && controls.phiAnimation) {
+    if (controls.phiAnimation) {
         controls.derivatives ??= {};
         controls.derivatives.screenWidth ??= 0;
         controls.viewportDerivatives ??= {};

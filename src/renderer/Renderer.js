@@ -14,7 +14,7 @@ export class Renderer {
     }
     // Render the full scene into a canvas by constructing a camera ray for each
     // pixel, tracing that ray through the scene, and painting the returned color.
-    render(ctx, width, height, scene) {
+    render(ctx, width, height, scene, time = 0, transparentBackground = false) {
         // Scan the image from top to bottom and left to right so every canvas pixel
         // gets its own ray and its own computed color.
         for (let j = 0; j < height; j++) {
@@ -22,7 +22,12 @@ export class Renderer {
             for (let i = 0; i < width; i++) {
                 const u = (i / width) * 2 - 1;
                 const screenPoint = this.screen.hv2World(u, -v);
-                const color = scene.trace(new Ray(this.cameraPosition, screenPoint.sub(this.cameraPosition)), 0);
+                const ray = new Ray(this.cameraPosition, screenPoint.sub(this.cameraPosition));
+                if (transparentBackground && !scene.hit(ray, time)) {
+                    ctx.clearRect(i, j, 1, 1);
+                    continue;
+                }
+                const color = scene.trace(ray, 0, time);
                 ctx.fillStyle = `rgb(${color[0] * 255},${color[1] * 255},${color[2] * 255})`;
                 ctx.fillRect(i, j, 1, 1);
             }

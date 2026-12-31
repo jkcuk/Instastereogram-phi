@@ -13,16 +13,26 @@ export class AnaglyphRenderer {
     }
     // Render both eye views, then keep the red channel from the left eye and the
     // green/blue channels from the right eye to create the anaglyph effect.
-    render(ctx, width, height, scene) {
+    render(ctx, width, height, scene, time = 0, transparentBackground = false) {
         const image = ctx.createImageData(width, height);
         for (let j = 0; j < height; j++) {
             const v = (j / height) * 2 - 1;
             for (let i = 0; i < width; i++) {
                 const u = (i / width) * 2 - 1;
                 const screenPoint = this.screen.hv2World(u, -v);
-                const leftColor = scene.trace(new Ray(this.cameraPosition[0], screenPoint.sub(this.cameraPosition[0])), 0);
-                const rightColor = scene.trace(new Ray(this.cameraPosition[1], screenPoint.sub(this.cameraPosition[1])), 0);
+                const leftRay = new Ray(this.cameraPosition[0], screenPoint.sub(this.cameraPosition[0]));
+                const rightRay = new Ray(this.cameraPosition[1], screenPoint.sub(this.cameraPosition[1]));
                 const index = (j * width + i) * 4;
+                if (
+                    transparentBackground &&
+                    !scene.hit(leftRay, time) &&
+                    !scene.hit(rightRay, time)
+                ) {
+                    image.data[index + 3] = 0;
+                    continue;
+                }
+                const leftColor = scene.trace(leftRay, 0, time);
+                const rightColor = scene.trace(rightRay, 0, time);
                 image.data[index] = Math.round(Math.max(0, Math.min(1, leftColor[0])) * 255);
                 image.data[index + 1] = Math.round(Math.max(0, Math.min(1, rightColor[1])) * 255);
                 image.data[index + 2] = Math.round(Math.max(0, Math.min(1, rightColor[2])) * 255);

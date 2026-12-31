@@ -3,6 +3,7 @@ import { AnaglyphRenderer } from "./AnaglyphRenderer.js";
 import { RDASRenderer } from "./RDASRenderer.js";
 import { Screen } from "../screen/Screen.js";
 import { Camera } from "../camera/Camera.js";
+import { PhiAnimator } from "./PhiAnimator.js";
 
 const phiDebugLayers = {
     animation: 0,
@@ -10,6 +11,61 @@ const phiDebugLayers = {
     canvas2: 2,
     canvas3: 3
 };
+
+function viewportAtTime(camera, controls, time) {
+    const rates = controls.viewportDerivatives ?? {};
+    const centreRates = rates.centre ?? {};
+    const width = camera.width + (controls.derivatives?.screenWidth ?? 0) * time;
+    if (width <= 0) {
+        throw new RangeError("Viewport width must remain positive at the sample time.");
+    }
+
+    const viewport = new Camera(width);
+    viewport.setCentre(
+        camera.centre.x + (centreRates.x ?? 0) * time,
+        camera.centre.y + (centreRates.y ?? 0) * time,
+        camera.centre.z + (centreRates.z ?? 0) * time
+    );
+    const angles = camera.getEulerAngles(false);
+    viewport.setEulerAngles(
+        angles.yaw + (rates.yaw ?? 0) * time,
+        angles.pitch + (rates.pitch ?? 0) * time,
+        angles.roll + (rates.roll ?? 0) * time
+    );
+    return viewport;
+}
+
+function screenAtTime(camera, controls, ctx, time) {
+    const viewport = viewportAtTime(camera, controls, time);
+    const halfWidth = viewport.width / 2;
+    const halfHeight = halfWidth * ctx.canvas.height / ctx.canvas.width;
+    return new Screen(
+        viewport.centre,
+        viewport.u.mul(halfWidth),
+        viewport.v.mul(halfHeight),
+        ctx.canvas.width,
+        ctx.canvas.height,
+        ctx
+    );
+}
+
+function cameraPositionForStereo(camera, controls, stereo, time) {
+    const viewport = viewportAtTime(camera, controls, time);
+    const eyeSeparation = controls.ipd + (controls.derivatives?.ipd ?? 0) * time;
+    const angle = stereo.angle + (stereo.derivatives?.angle ?? 0) * time;
+    const screenDistance =
+        controls.screenDistance + (controls.derivatives?.screenDistance ?? 0) * time;
+    const horizontalOffset = eyeSeparation / 2 * Math.cos(angle);
+    const verticalOffset = eyeSeparation / 2 * Math.sin(angle);
+    return [
+        viewport.u.mul(-horizontalOffset)
+            .add(viewport.v.mul(-verticalOffset))
+            .add(viewport.n.mul(screenDistance)),
+        viewport.u.mul(horizontalOffset)
+            .add(viewport.v.mul(verticalOffset))
+            .add(viewport.n.mul(screenDistance))
+    ];
+}
 
 export class RendererManager {
     activePhiAnimator = null;
@@ -30,6 +86,34 @@ export class RendererManager {
         } else {
             animator.stopAnimation();
             animator.setDebugLayer(layer);
+        }
+    }
+
+    renderPhiFrames({ controls, canvasGL, ctxGL, renderAtTime }) {
+        const animator = new PhiAnimator({ canvasGL, ctxGL });
+        const debugLayer = phiDebugLayers[controls.phiDebugView ?? "animation"];
+        if (debugLayer === undefined) {
+            throw new Error(`Unknown phi animation view: ${controls.phiDebugView}`);
+        }
+
+        animator.omega = 2 * Math.PI * (controls.phiFrequencyHz ?? 0.5);
+        animator.setDebugLayer(debugLayer, false);
+        animator.clearCanvases();
+
+        const centerTime = controls.phiTime ?? 0;
+        const sampleSpacing = controls.phiDt ?? 0.1;
+        for (const [index, time] of [
+            centerTime - sampleSpacing,
+            centerTime,
+            centerTime + sampleSpacing
+        ].entries()) {
+            renderAtTime(time, animator[`ctx${index + 1}`]);
+        }
+
+        animator.render(0);
+        this.activePhiAnimator = animator;
+        if (debugLayer === 0) {
+            animator.startAnimation();
         }
     }
 
@@ -67,22 +151,33 @@ export class RendererManager {
             controls.renderer ===
             "standard"
         ) {
-
-            const renderer =
-                new Renderer(
-                    camera.n.mul(
-                        // -camera.centre.z // 
-                        controls.screenDistance
-                    ),
-                    screen
+            const renderAtTime = (time, targetContext) => {
+                const viewport = viewportAtTime(camera, controls, time);
+                const sampleScreen = screenAtTime(camera, controls, targetContext, time);
+                const screenDistance =
+                    controls.screenDistance +
+                    (controls.derivatives?.screenDistance ?? 0) * time;
+                const renderer = new Renderer(
+                    viewport.n.mul(screenDistance),
+                    sampleScreen
                 );
+                renderer.render(
+                    targetContext,
+                    targetContext.canvas.width,
+                    targetContext.canvas.height,
+                    scenes[0],
+                    time,
+                    controls.phiAnimation
+                );
+            };
 
-            renderer.render(
-                ctx,
-                ctx.canvas.width,
-                ctx.canvas.height,
-                scenes[0]
-            );
+            if (controls.phiAnimation) {
+                this.renderPhiFrames({
+                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime
+                });
+            } else {
+                renderAtTime(0, ctx);
+            }
 
             return;
         }
@@ -95,56 +190,34 @@ export class RendererManager {
             const stereo =
                 getSelectedStereo();
 
-            const sep = controls.ipd;
-                // stereo?.eyeSeparation
-                // ?? meanIPD;
-
-            const angle =
-                stereo?.angle
-                ?? 0;
-
-            const h =
-                sep / 2 *
-                Math.cos(angle);
-
-            const v =
-                sep / 2 *
-                Math.sin(angle);
-
-            const renderer =
-                new AnaglyphRenderer(
-                    [
-                        camera.u.mul(-h)
-                            .add(
-                                camera.v.mul(-v)
-                            )
-                            .add(
-                                camera.n.mul(
-                                    controls
-                                    .screenDistance
-                                )
-                            ),
-
-                        camera.u.mul(+h)
-                            .add(
-                                camera.v.mul(+v)
-                            )
-                            .add(
-                                camera.n.mul(
-                                    controls
-                                    .screenDistance
-                                )
-                            )
-                    ],
-                    screen
+            const renderAtTime = (time, targetContext) => {
+                const sampleScreen = screenAtTime(camera, controls, targetContext, time);
+                const renderer = new AnaglyphRenderer(
+                        cameraPositionForStereo(
+                            camera,
+                            controls,
+                            stereo ?? { angle: 0 },
+                            time
+                        ),
+                    sampleScreen
                 );
+                renderer.render(
+                    targetContext,
+                    targetContext.canvas.width,
+                    targetContext.canvas.height,
+                    scenes[0],
+                    time,
+                    controls.phiAnimation
+                );
+            };
 
-            renderer.render(
-                ctx,
-                ctx.canvas.width,
-                ctx.canvas.height,
-                scenes[0]
-            );
+            if (controls.phiAnimation) {
+                this.renderPhiFrames({
+                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime
+                });
+            } else {
+                renderAtTime(0, ctx);
+            }
 
             return;
         }
@@ -160,62 +233,19 @@ export class RendererManager {
                         .filter(Boolean);   // removes null if getSelectedStereo() returns null
 
             const cameraPositionCache = new Map();
-            const viewportAtTime = time => {
-                const rates = controls.viewportDerivatives ?? {};
-                const centreRates = rates.centre ?? {};
-                const widthRate = controls.derivatives?.screenWidth ?? 0;
-                const width = camera.width + widthRate * time;
-                if (width <= 0) {
-                    throw new RangeError("Viewport width must remain positive at the sample time.");
-                }
-
-                const viewport = new Camera(width);
-                viewport.setCentre(
-                    camera.centre.x + (centreRates.x ?? 0) * time,
-                    camera.centre.y + (centreRates.y ?? 0) * time,
-                    camera.centre.z + (centreRates.z ?? 0) * time
-                );
-                const angles = camera.getEulerAngles(false);
-                viewport.setEulerAngles(
-                    angles.yaw + (rates.yaw ?? 0) * time,
-                    angles.pitch + (rates.pitch ?? 0) * time,
-                    angles.roll + (rates.roll ?? 0) * time
-                );
-                return viewport;
-            };
             const cameraPositionsAtTime = time => {
                 if (!cameraPositionCache.has(time)) {
-                    const viewport = viewportAtTime(time);
                     cameraPositionCache.set(
                         time,
-                        pairs.map(stereo => {
-                            const eyeSeparation =
-                                controls.ipd +
-                                (controls.derivatives?.ipd ?? 0) * time;
-                            const angle =
-                                stereo.angle +
-                                (stereo.derivatives?.angle ?? 0) * time;
-                            const screenDistance =
-                                controls.screenDistance +
-                                (controls.derivatives?.screenDistance ?? 0) * time;
-                            const h = eyeSeparation / 2 * Math.cos(angle);
-                            const v = eyeSeparation / 2 * Math.sin(angle);
-
-                            return [
-                                viewport.u.mul(-h)
-                                    .add(viewport.v.mul(-v))
-                                    .add(viewport.n.mul(screenDistance)),
-                                viewport.u.mul(+h)
-                                    .add(viewport.v.mul(+v))
-                                    .add(viewport.n.mul(screenDistance))
-                            ];
-                        })
+                        pairs.map(stereo =>
+                            cameraPositionForStereo(camera, controls, stereo, time)
+                        )
                     );
                 }
                 return cameraPositionCache.get(time);
             };
             const screenGeometryAtTime = time => {
-                const viewport = viewportAtTime(time);
+                const viewport = viewportAtTime(camera, controls, time);
                 const hh = 0.5 * viewport.width * ctx.canvas.height / ctx.canvas.width;
                 return {
                     center: viewport.centre,
