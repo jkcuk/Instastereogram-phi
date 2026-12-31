@@ -66,10 +66,17 @@ export class RDASRenderer {
                 throw new Error("WebGL2 is required for phi animation.");
             }
 
-            this.phiAnimator = new PhiAnimator({
-                canvasGL: this.canvasGL,
-                ctxGL: this.ctxGL
-            });
+            if (
+                this.phiAnimator?.canvasGL !== this.canvasGL ||
+                this.phiAnimator?.ctxGL !== this.ctxGL
+            ) {
+                this.phiAnimator = new PhiAnimator({
+                    canvasGL: this.canvasGL,
+                    ctxGL: this.ctxGL
+                });
+            } else {
+                this.phiAnimator.resize(this.canvasGL.width, this.canvasGL.height);
+            }
         }
     }
 

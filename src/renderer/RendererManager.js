@@ -39,14 +39,15 @@ function screenAtTime(camera, controls, ctx, time) {
     const viewport = viewportAtTime(camera, controls, time);
     const halfWidth = viewport.width / 2;
     const halfHeight = halfWidth * ctx.canvas.height / ctx.canvas.width;
-    return new Screen(
-        viewport.centre,
-        viewport.u.mul(halfWidth),
-        viewport.v.mul(halfHeight),
-        ctx.canvas.width,
-        ctx.canvas.height,
-        ctx
-    );
+    const hHalfAxis = viewport.u.mul(halfWidth);
+    const vHalfAxis = viewport.v.mul(halfHeight);
+    return {
+        hv2World(h, v) {
+            return viewport.centre
+                .add(hHalfAxis.mul(h))
+                .add(vHalfAxis.mul(v));
+        }
+    };
 }
 
 function cameraPositionForStereo(camera, controls, stereo, time) {
@@ -70,6 +71,13 @@ function cameraPositionForStereo(camera, controls, stereo, time) {
 export class RendererManager {
     activePhiAnimator = null;
 
+    setPhiFrequencyHz(frequencyHz) {
+        if (!Number.isFinite(frequencyHz) || frequencyHz < 0) {
+            throw new RangeError("Phi animation frequency must be a non-negative finite number.");
+        }
+        this.activePhiAnimator?.setFrequencyHz(frequencyHz);
+    }
+
     setPhiDebugView(view) {
         const layer = phiDebugLayers[view];
         if (layer === undefined) {
@@ -89,14 +97,17 @@ export class RendererManager {
         }
     }
 
-    renderPhiFrames({ controls, canvasGL, ctxGL, renderAtTime }) {
-        const animator = new PhiAnimator({ canvasGL, ctxGL });
+    renderPhiFrames({ controls, canvasGL, ctxGL, renderAtTime, existingAnimator }) {
+        const animator = existingAnimator?.canvasGL === canvasGL && existingAnimator?.ctxGL === ctxGL
+            ? existingAnimator
+            : new PhiAnimator({ canvasGL, ctxGL });
+        animator.resize(canvasGL.width, canvasGL.height);
         const debugLayer = phiDebugLayers[controls.phiDebugView ?? "animation"];
         if (debugLayer === undefined) {
             throw new Error(`Unknown phi animation view: ${controls.phiDebugView}`);
         }
 
-        animator.omega = 2 * Math.PI * (controls.phiFrequencyHz ?? 0.5);
+        animator.setFrequencyHz(controls.phiFrequencyHz ?? 0.5);
         animator.setDebugLayer(debugLayer, false);
         animator.clearCanvases();
 
@@ -110,7 +121,7 @@ export class RendererManager {
             renderAtTime(time, animator[`ctx${index + 1}`]);
         }
 
-        animator.render(0);
+        animator.render(0, false);
         this.activePhiAnimator = animator;
         if (debugLayer === 0) {
             animator.startAnimation();
@@ -126,26 +137,9 @@ export class RendererManager {
         scenes,
         getSelectedStereo
     }) {
-        this.activePhiAnimator?.stopAnimation();
+        const previousPhiAnimator = this.activePhiAnimator;
+        previousPhiAnimator?.stopAnimation();
         this.activePhiAnimator = null;
-
-        const hw =
-            0.5 * camera.width;
-
-        const hh =
-            hw *
-            ctx.canvas.height /
-            ctx.canvas.width;
-
-        const screen =
-            new Screen(
-                camera.centre,
-                camera.u.mul(hw),
-                camera.v.mul(hh),
-                ctx.canvas.width,
-                ctx.canvas.height,
-                ctx
-            );
 
         if (
             controls.renderer ===
@@ -173,7 +167,8 @@ export class RendererManager {
 
             if (controls.phiAnimation) {
                 this.renderPhiFrames({
-                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime
+                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime,
+                    existingAnimator: previousPhiAnimator
                 });
             } else {
                 renderAtTime(0, ctx);
@@ -213,7 +208,8 @@ export class RendererManager {
 
             if (controls.phiAnimation) {
                 this.renderPhiFrames({
-                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime
+                    camera, controls, canvasGL, ctxGL, ctx, renderAtTime,
+                    existingAnimator: previousPhiAnimator
                 });
             } else {
                 renderAtTime(0, ctx);
@@ -225,6 +221,16 @@ export class RendererManager {
         if ( controls.renderer === "rds" ) {
 
             // rds renderer
+            const halfWidth = camera.width / 2;
+            const halfHeight = halfWidth * ctx.canvas.height / ctx.canvas.width;
+            const screen = new Screen(
+                camera.centre,
+                camera.u.mul(halfWidth),
+                camera.v.mul(halfHeight),
+                ctx.canvas.width,
+                ctx.canvas.height,
+                ctx
+            );
 
             const pairs =
                 controls.useAllStereoPairs
@@ -275,7 +281,8 @@ export class RendererManager {
                         cameraPositionsAtTime,
                         screenGeometryAtTime,
                         canvasGL,
-                        ctxGL
+                        ctxGL,
+                        phiAnimator: previousPhiAnimator
                     }
                 );
 
@@ -286,7 +293,7 @@ export class RendererManager {
                 }
 
                 const animator = renderer.phiAnimator;
-                animator.omega = 2 * Math.PI * (controls.phiFrequencyHz ?? 0.5);
+                animator.setFrequencyHz(controls.phiFrequencyHz ?? 0.5);
                 animator.setDebugLayer(debugLayer, false);
                 animator.clearCanvases();
 
@@ -296,7 +303,7 @@ export class RendererManager {
                 //     }
                 // } else {
                 renderer.render(scenes);
-                animator.render(0);
+                animator.render(0, false);
                 // }
 
                 this.activePhiAnimator = animator;

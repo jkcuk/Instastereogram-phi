@@ -514,7 +514,7 @@ export function createCameraPanel({
             value => {
                 controls.phiFrequencyHz = value;
             },
-            renderScene
+            () => rendererManager.setPhiFrequencyHz(controls.phiFrequencyHz)
         );
         createSlider(
             stereoGroup,

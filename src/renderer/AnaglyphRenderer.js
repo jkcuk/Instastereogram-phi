@@ -23,16 +23,18 @@ export class AnaglyphRenderer {
                 const leftRay = new Ray(this.cameraPosition[0], screenPoint.sub(this.cameraPosition[0]));
                 const rightRay = new Ray(this.cameraPosition[1], screenPoint.sub(this.cameraPosition[1]));
                 const index = (j * width + i) * 4;
-                if (
-                    transparentBackground &&
-                    !scene.hit(leftRay, time) &&
-                    !scene.hit(rightRay, time)
-                ) {
+                const leftHit = transparentBackground ? scene.hit(leftRay, time) : undefined;
+                const rightHit = transparentBackground ? scene.hit(rightRay, time) : undefined;
+                if (transparentBackground && !leftHit && !rightHit) {
                     image.data[index + 3] = 0;
                     continue;
                 }
-                const leftColor = scene.trace(leftRay, 0, time);
-                const rightColor = scene.trace(rightRay, 0, time);
+                const leftColor = leftHit === undefined
+                    ? scene.trace(leftRay, 0, time)
+                    : scene.trace(leftRay, 0, time, leftHit);
+                const rightColor = rightHit === undefined
+                    ? scene.trace(rightRay, 0, time)
+                    : scene.trace(rightRay, 0, time, rightHit);
                 image.data[index] = Math.round(Math.max(0, Math.min(1, leftColor[0])) * 255);
                 image.data[index + 1] = Math.round(Math.max(0, Math.min(1, rightColor[1])) * 255);
                 image.data[index + 2] = Math.round(Math.max(0, Math.min(1, rightColor[2])) * 255);

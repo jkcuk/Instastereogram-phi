@@ -22,13 +22,13 @@ export class Scene {
     }
     // Trace a ray through this scene recursively, returning the accumulated RGB
     // color after all visible bounces have been evaluated.
-    trace(ray, depth, time = 0) {
+    trace(ray, depth, time = 0, knownHit = undefined) {
         // Stop after a fixed number of bounces so reflective or refractive paths
         // cannot recurse forever.
         if (depth > this.maxDepth)
             return [0, 0, 0];
         // Search every object in the scene and keep only the closest intersection.
-        let hit = this.hit(ray, time);
+        const hit = knownHit === undefined ? this.hit(ray, time) : knownHit;
         if (hit) {
             // Give the material control over what happens at the hit point. Some
             // materials absorb light, while others bounce the ray into a new path.

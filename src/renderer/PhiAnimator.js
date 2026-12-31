@@ -32,9 +32,10 @@ export class PhiAnimator {
     omegaTLocation;
     debugLayerLocation;
     debugLayer = 0;
+    texturesDirty = true;
 
     // timing variables for the oscillation phase of the phi animation
-    previousTimeS = 0;
+    previousTimeS = null;
     omegaT = 0;
     omega = 2 * Math.PI * 0.5; // radians per second
     animationFrameId = null;
@@ -96,6 +97,15 @@ export class PhiAnimator {
         // Get the location of the uniform variable for the oscillation phase in the shader program
         this.omegaTLocation = this.ctxGL.getUniformLocation(this.program, "omegaT");
         this.debugLayerLocation = this.ctxGL.getUniformLocation(this.program, "debugLayer");
+        const samplerLocations = [
+            this.ctxGL.getUniformLocation(this.program, "tex1"),
+            this.ctxGL.getUniformLocation(this.program, "tex2"),
+            this.ctxGL.getUniformLocation(this.program, "tex3")
+        ];
+        this.ctxGL.useProgram(this.program);
+        samplerLocations.forEach((location, unit) => {
+            this.ctxGL.uniform1i(location, unit);
+        });
 
         // Create a vertex array object (VAO) for the phi animation
         this.vao = this.ctxGL.createVertexArray();
@@ -316,6 +326,25 @@ export class PhiAnimator {
         this.ctx1.clearRect(0, 0, this.canvas1.width, this.canvas1.height);
         this.ctx2.clearRect(0, 0, this.canvas2.width, this.canvas2.height);
         this.ctx3.clearRect(0, 0, this.canvas3.width, this.canvas3.height);
+        this.texturesDirty = true;
+    }
+
+    resize(width, height) {
+        if (this.canvas1.width === width && this.canvas1.height === height) {
+            return;
+        }
+        for (const canvas of [this.canvas1, this.canvas2, this.canvas3]) {
+            canvas.width = width;
+            canvas.height = height;
+        }
+        this.texturesDirty = true;
+    }
+
+    setFrequencyHz(frequencyHz) {
+        if (!Number.isFinite(frequencyHz) || frequencyHz < 0) {
+            throw new RangeError("Phi animation frequency must be a non-negative finite number.");
+        }
+        this.omega = 2 * Math.PI * frequencyHz;
     }
 
     drawDot(canvasIndex, x, y, radius, color) {
@@ -347,6 +376,7 @@ export class PhiAnimator {
         context.arc(x, y, radius, 0, 2 * Math.PI);
         context.fillStyle = color;
         context.fill();
+        this.texturesDirty = true;
     }
 
     setDebugLayer(layer, redraw = true) {
@@ -354,6 +384,9 @@ export class PhiAnimator {
             throw new RangeError("Debug layer must be 0 (animation) or 1, 2, or 3.");
         }
         this.debugLayer = layer;
+        if (redraw) {
+            this.uploadTextures();
+        }
         this.ctxGL.useProgram(this.program);
         this.ctxGL.uniform1i(this.debugLayerLocation, layer);
         if (redraw) {
@@ -430,6 +463,16 @@ export class PhiAnimator {
         );
     }
 
+    uploadTextures() {
+        if (!this.texturesDirty) {
+            return;
+        }
+        this.uploadTexture(this.tex1, this.canvas1);
+        this.uploadTexture(this.tex2, this.canvas2);
+        this.uploadTexture(this.tex3, this.canvas3);
+        this.texturesDirty = false;
+    }
+
 
     // ====================================================
     // RENDER LOOP
@@ -458,30 +501,19 @@ export class PhiAnimator {
         this.animationFrameId = null;
     }
 
-    render(timeMs) {
+    render(timeMs, advanceClock = true) {
         // const gl = this.ctxGL;
         // const canvas = this.canvasGL;
 
         // requestAnimationFrame supplies milliseconds; omega is radians per second.
-        const timeS = timeMs * 0.001;
-        let deltaTimeS = timeS - this.previousTimeS;
-        this.previousTimeS = timeS;
-        this.omegaT += this.omega * deltaTimeS;
+        if (advanceClock) {
+            const timeS = timeMs * 0.001;
+            const deltaTimeS = this.previousTimeS === null ? 0 : timeS - this.previousTimeS;
+            this.previousTimeS = timeS;
+            this.omegaT += this.omega * deltaTimeS;
+        }
 
-        this.uploadTexture(
-            this.tex1,
-            this.canvas1
-        );
-
-        this.uploadTexture(
-            this.tex2,
-            this.canvas2
-        );
-
-        this.uploadTexture(
-            this.tex3,
-            this.canvas3
-        );
+        this.uploadTextures();
 
         // Match WebGL's rendering region to the canvas drawing buffer.
         this.ctxGL.viewport(
@@ -520,14 +552,6 @@ export class PhiAnimator {
             this.tex1
         );
 
-        this.ctxGL.uniform1i(
-            this.ctxGL.getUniformLocation(
-                this.program,
-                "tex1"
-            ),
-            0
-        );
-
         this.ctxGL.activeTexture(
             this.ctxGL.TEXTURE1
         );
@@ -535,14 +559,6 @@ export class PhiAnimator {
         this.ctxGL.bindTexture(
             this.ctxGL.TEXTURE_2D,
             this.tex2
-        );
-
-        this.ctxGL.uniform1i(
-            this.ctxGL.getUniformLocation(
-                this.program,
-                "tex2"
-            ),
-            1
         );
 
         this.ctxGL.activeTexture(
@@ -554,19 +570,8 @@ export class PhiAnimator {
             this.tex3
         );
 
-        this.ctxGL.uniform1i(
-            this.ctxGL.getUniformLocation(
-                this.program,
-                "tex3"
-            ),
-            2
-        );
-
         this.ctxGL.uniform1f(
-            this.ctxGL.getUniformLocation(
-                this.program,
-                "omegaT"
-            ),
+            this.omegaTLocation,
             this.omegaT
         );
 
